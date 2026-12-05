@@ -2,13 +2,17 @@ from dataclasses import dataclass
 
 
 @dataclass
-class Item:
+class PlaceResponse:
     id: int
     name: str
-    description: str = ""
+    description: str
+    longitude: float
+    latitude: float
 
 
 @dataclass
-class ItemCreate:
+class PlaceCreate:
     name: str
     description: str = ""
+    longitude: float = 0.0
+    latitude: float = 0.0

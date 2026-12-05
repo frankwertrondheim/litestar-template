@@ -1,41 +1,59 @@
+from sqlalchemy import func, select, text
+from sqlalchemy.ext.asyncio import AsyncSession
+
 from litestar.exceptions import NotFoundException
 
-from .controllers.models import Item, ItemCreate
+from .models import Place
 
 
-class ItemService:
-    """In-memory item store. Swap for a database-backed implementation later."""
+class PlaceService:
+    """Database-backed service for geographic places."""
 
-    def __init__(self) -> None:
-        self._items: dict[int, Item] = {}
-        self._next_id = 1
+    def __init__(self, session: AsyncSession) -> None:
+        self._session = session
 
-    def list(self) -> list[Item]:
-        return list(self._items.values())
+    async def list(self) -> list[Place]:
+        # Use ST_AsText to convert geometry to WKT for easier parsing
+        result = await self._session.execute(
+            select(Place, func.ST_AsText(Place.location).label("wkt")).order_by(Place.id)
+        )
+        places = []
+        for place, wkt in result.all():
+            # Attach WKT to the place object for the controller to use
+            place._wkt = wkt
+            places.append(place)
+        return places
 
-    def get(self, item_id: int) -> Item:
-        try:
-            return self._items[item_id]
-        except KeyError:
-            raise NotFoundException(f"Item {item_id} not found") from None
+    async def get(self, place_id: int) -> Place:
+        result = await self._session.execute(
+            select(Place, func.ST_AsText(Place.location).label("wkt")).where(Place.id == place_id)
+        )
+        row = result.first()
+        if row is None:
+            raise NotFoundException(f"Place {place_id} not found")
+        place, wkt = row
+        place._wkt = wkt
+        return place
 
-    def create(self, data: ItemCreate) -> Item:
-        item = Item(id=self._next_id, name=data.name, description=data.description)
-        self._items[item.id] = item
-        self._next_id += 1
-        return item
+    async def create(self, name: str, description: str, longitude: float, latitude: float) -> Place:
+        # Use PostGIS ST_SetSRID + ST_MakePoint to create a geometry
+        place = Place(
+            name=name,
+            description=description,
+            location=text(f"ST_SetSRID(ST_MakePoint({longitude}, {latitude}), 4326)"),
+        )
+        self._session.add(place)
+        await self._session.commit()
+        # Refresh to get the geometry back from the database
+        await self._session.refresh(place)
+        # Also fetch WKT
+        result = await self._session.execute(
+            select(func.ST_AsText(Place.location)).where(Place.id == place.id)
+        )
+        place._wkt = result.scalar()
+        return place
 
-    def delete(self, item_id: int) -> None:
-        self.get(item_id)
-        del self._items[item_id]
-
-
-_item_service: ItemService | None = None
-
-
-def provide_item_service() -> ItemService:
-    """Dependency provider for the item service (singleton)."""
-    global _item_service
-    if _item_service is None:
-        _item_service = ItemService()
-    return _item_service
+    async def delete(self, place_id: int) -> None:
+        place = await self.get(place_id)
+        await self._session.delete(place)
+        await self._session.commit()

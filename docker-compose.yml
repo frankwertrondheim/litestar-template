@@ -1,4 +1,21 @@
 services:
+  db:
+    image: postgis/postgis:18-3.7
+    environment:
+      - POSTGRES_USER=litestar
+      - POSTGRES_PASSWORD=litestar
+      - POSTGRES_DB=litestar_template
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql
+      - ./init.sql:/docker-entrypoint-initdb.d/init.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U litestar -d litestar_template"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
   api:
     build: .
     ports:
@@ -7,4 +24,11 @@ services:
       - ./src:/app/src
     environment:
       - LITESTAR_ENV=development
+      - DATABASE_URL=postgresql+asyncpg://litestar:litestar@db:5432/litestar_template
     command: uvicorn litestar_template.app:app --host 0.0.0.0 --port 8000 --reload
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  postgres_data:
