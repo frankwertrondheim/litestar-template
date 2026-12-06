@@ -18,7 +18,9 @@ from litestar_template.build_info import build_info, build_time_iso
 # Pin the last UMD version (2.x), which still defines window.Redoc.
 REDOC_JS_URL = "https://cdn.jsdelivr.net/npm/redoc@2/bundles/redoc.standalone.js"
 from litestar_template.controllers.health import health_check, ready_check
+from litestar_template.controllers.ogc import OGCController
 from litestar_template.controllers.places import PlaceController
+from litestar_template.map_view import map_view
 from litestar_template.db import dispose_engine
 
 # Debug mode is on unless LITESTAR_ENV is set to production
@@ -72,7 +74,13 @@ def create_app(dependencies: dict[str, Any] | None = None) -> Litestar:
     """
     return Litestar(
         logging_config=None,  # keep our fileConfig setup; don't let Litestar override it
-        route_handlers=[health_check, ready_check, PlaceController],
+        route_handlers=[
+            health_check,
+            ready_check,
+            PlaceController,
+            OGCController,
+            map_view,
+        ],
         dependencies=dependencies,
         cors_config=CORSConfig(
             allow_origins=["*"],
@@ -96,6 +104,12 @@ def create_app(dependencies: dict[str, Any] | None = None) -> Litestar:
             tags=[
                 Tag(name="health", description="Liveness and readiness probes"),
                 Tag(name="places", description="CRUD and geo queries for places"),
+                Tag(
+                    name="ogc",
+                    description=(
+                        "OGC API - Features endpoints (GeoJSON) for the places collection"
+                    ),
+                ),
             ],
         ),
         on_shutdown=[on_shutdown],
