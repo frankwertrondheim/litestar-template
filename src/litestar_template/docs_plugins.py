@@ -43,26 +43,40 @@ _MAP_PANEL = """
     if (el) el.innerHTML = '&#128506; ' + t;
   }
 
-  function plot(points, title) {
+  function popupFor(props) {
+    var p = props || {};
+    var html = '<strong>' + (p.name || '') + '</strong>';
+    if (p.kind) html += '<br><em>' + p.kind + '</em>';
+    if (p.description) html += '<br>' + p.description;
+    return html;
+  }
+
+  function plot(items, title) {
     if (layer) { map.removeLayer(layer); layer = null; }
-    if (!points.length) { setTitle(title + ' (no geometry)'); return; }
-    layer = L.featureGroup(points.map(function (p) {
-      return L.marker([p.lat, p.lon]).bindPopup(
-        '<strong>' + (p.name || '') + '</strong><br>' + (p.description || '')
-      );
+    if (!items.length) { setTitle(title + ' (no geometry)'); return; }
+    layer = L.featureGroup(items.map(function (it) {
+      if (it.geojson) {
+        return L.geoJSON(it.geojson, {
+          style: {color: '#1b6ec2', weight: 2, fillOpacity: 0.15},
+          onEachFeature: function (f, l) { l.bindPopup(popupFor(f.properties)); }
+        });
+      }
+      return L.marker([it.lat, it.lon]).bindPopup(popupFor(it));
     })).addTo(map);
     map.fitBounds(layer.getBounds().pad(0.2));
-    setTitle(title + ' (' + points.length + ')');
+    setTitle(title + ' (' + items.length + ')');
     map.invalidateSize();
   }
 
-  // Recursively extract [lon, lat] pairs from GeoJSON (Point features) or
-  // plain objects carrying longitude/latitude fields.
+  // Recursively extract plottable items from GeoJSON geometries/features or
+  // plain objects carrying longitude/latitude or geometry fields.
   function extract(data) {
-    var pts = [];
-    function push(lon, lat, props) {
+    var items = [];
+    var POLY_TYPES = ['Polygon', 'MultiPolygon', 'GeometryCollection'];
+    function pushPoint(lon, lat, props) {
       if (typeof lon === 'number' && typeof lat === 'number') {
-        pts.push({lon: lon, lat: lat, name: (props || {}).name, description: (props || {}).description});
+        items.push({lon: lon, lat: lat, name: (props || {}).name,
+                    description: (props || {}).description, kind: (props || {}).kind});
       }
     }
     function walk(node) {
@@ -70,18 +84,33 @@ _MAP_PANEL = """
       if (Array.isArray(node)) { node.forEach(walk); return; }
       if (node.type === 'Feature') {
         var g = node.geometry;
-        if (g && g.type === 'Point') push(g.coordinates[0], g.coordinates[1], node.properties);
+        if (!g) return;
+        if (g.type === 'Point') pushPoint(g.coordinates[0], g.coordinates[1], node.properties);
+        else if (POLY_TYPES.indexOf(g.type) !== -1)
+          items.push({geojson: g, name: (node.properties || {}).name,
+                      description: (node.properties || {}).description, kind: (node.properties || {}).kind});
         return;
       }
       if (node.type === 'FeatureCollection') { (node.features || []).forEach(walk); return; }
+      if (POLY_TYPES.indexOf(node.type) !== -1) {
+        items.push({geojson: node, name: node.name, description: node.description, kind: node.kind});
+        return;
+      }
+      if (node.geometry && typeof node.geometry === 'object') {
+        var gg = node.geometry;
+        if (gg.type === 'Point') pushPoint(gg.coordinates[0], gg.coordinates[1], node);
+        else if (POLY_TYPES.indexOf(gg.type) !== -1)
+          items.push({geojson: gg, name: node.name, description: node.description, kind: node.kind});
+        return;
+      }
       if (typeof node.longitude === 'number' && typeof node.latitude === 'number') {
-        push(node.longitude, node.latitude, node);
+        pushPoint(node.longitude, node.latitude, node);
         return;
       }
       Object.keys(node).forEach(function (k) { walk(node[k]); });
     }
     walk(data);
-    return pts;
+    return items;
   }
 
   // Use the pristine fetch so re-plots never re-trigger the execute hook.

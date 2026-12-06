@@ -4,8 +4,12 @@ from litestar.exceptions import NotFoundException
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from .models import Place
-from .schemas import NearbyPlace, PlaceResponse
+import json
+
+from geoalchemy2.shape import from_shape, to_shape
+
+from .models import Area, Place
+from .schemas import AreaResponse, NearbyPlace, PlaceResponse
 
 
 def _parse_bbox(bbox: str) -> tuple[float, float, float, float]:
@@ -99,6 +103,13 @@ class PlaceService:
             for place, lon, lat, dist in result.all()
         ]
 
+    async def delete(self, place_id: int) -> None:
+        place = await self._session.get(Place, place_id)
+        if place is None:
+            raise NotFoundException(f"Place {place_id} not found")
+        await self._session.delete(place)
+        await self._session.commit()
+
     async def geojson_features(
         self, bbox: str | None = None, limit: int = 100
     ) -> list[dict[str, object]]:
@@ -143,9 +154,64 @@ class PlaceService:
             },
         }
 
-    async def delete(self, place_id: int) -> None:
-        place = await self._session.get(Place, place_id)
-        if place is None:
-            raise NotFoundException(f"Place {place_id} not found")
-        await self._session.delete(place)
+class AreaService:
+    """Database-backed service for polygon areas of varied geometry types."""
+
+    def __init__(self, session: AsyncSession) -> None:
+        self._session = session
+
+    async def list(self, kind: str | None = None) -> list[AreaResponse]:
+        stmt = select(Area, func.ST_AsGeoJSON(Area.shape)).order_by(Area.id)
+        if kind:
+            stmt = stmt.where(Area.kind == kind)
+        result = await self._session.execute(stmt)
+        return [self._to_response(area, geojson) for area, geojson in result.all()]
+
+    async def get(self, area_id: int) -> AreaResponse:
+        result = await self._session.execute(
+            select(Area, func.ST_AsGeoJSON(Area.shape)).where(Area.id == area_id)
+        )
+        row = result.first()
+        if row is None:
+            raise NotFoundException(f"Area {area_id} not found")
+        area, geojson = row
+        return self._to_response(area, geojson)
+
+    async def create(
+        self, name: str, kind: str, description: str, geometry: dict
+    ) -> AreaResponse:
+        shape = to_shape(func.ST_GeomFromGeoJSON(json.dumps(geometry)))
+        area = Area(
+            name=name,
+            kind=kind or shape.geom_type,
+            description=description,
+            shape=from_shape(shape, srid=4326),
+        )
+        self._session.add(area)
         await self._session.commit()
+        result = await self._session.execute(
+            select(func.ST_AsGeoJSON(Area.shape)).where(Area.id == area.id)
+        )
+        return self._to_response(area, result.scalar_one())
+
+    async def delete(self, area_id: int) -> None:
+        area = await self._session.get(Area, area_id)
+        if area is None:
+            raise NotFoundException(f"Area {area_id} not found")
+        await self._session.delete(area)
+        await self._session.commit()
+
+    @staticmethod
+    def _to_response(area: Area, geojson: str) -> AreaResponse:
+        geometry = json.loads(geojson)
+        return AreaResponse(
+            id=area.id,
+            name=area.name,
+            kind=area.kind or geometry.get("type", ""),
+            description=area.description,
+            geometry=geometry,
+        )
+
+
+
+

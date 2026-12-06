@@ -16,6 +16,7 @@ from litestar_template.build_info import build_info, build_time_iso
 # object, so Litestar's default "latest" redoc bundle renders a blank page.
 # Pin the last UMD version (2.x), which still defines window.Redoc.
 REDOC_JS_URL = "https://cdn.jsdelivr.net/npm/redoc@2/bundles/redoc.standalone.js"
+from litestar_template.controllers.areas import AreaController
 from litestar_template.controllers.health import health_check, ready_check
 from litestar_template.controllers.ogc import OGCController
 from litestar_template.controllers.places import PlaceController
@@ -78,6 +79,7 @@ def create_app(dependencies: dict[str, Any] | None = None) -> Litestar:
             health_check,
             ready_check,
             PlaceController,
+            AreaController,
             OGCController,
             map_view,
         ],
@@ -104,6 +106,13 @@ def create_app(dependencies: dict[str, Any] | None = None) -> Litestar:
             tags=[
                 Tag(name="health", description="Liveness and readiness probes"),
                 Tag(name="places", description="CRUD and geo queries for places"),
+                Tag(
+                    name="areas",
+                    description=(
+                        "Polygon areas with varied geometry types "
+                        "(Polygon, MultiPolygon, GeometryCollection)"
+                    ),
+                ),
                 Tag(
                     name="ogc",
                     description=(
