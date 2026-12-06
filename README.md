@@ -8,7 +8,9 @@ A starter template for the [Litestar](https://litestar.dev/) ASGI framework.
 .
 ├── main.py                          # Dev server entrypoint
 ├── pyproject.toml
-├── init.sql                         # Database initialization + sample data
+├── alembic.ini                      # Alembic migration config
+├── migrations/                      # Alembic migrations (async env.py)
+├── init.sql                         # Database bootstrap + sample data (fresh volumes)
 ├── src/
 │   └── litestar_template/
 │       ├── app.py                   # Application factory
@@ -16,46 +18,71 @@ A starter template for the [Litestar](https://litestar.dev/) ASGI framework.
 │       ├── models.py                # SQLAlchemy ORM models (PostGIS)
 │       ├── services.py              # Database-backed service layer
 │       └── controllers/
-│           ├── health.py            # GET /health
-│           ├── items.py             # /places CRUD controller (geospatial)
+│           ├── health.py            # GET /health (liveness), GET /ready (DB check)
+│           ├── places.py            # /places CRUD controller (geospatial)
 │           └── models.py            # Dataclass models
 └── tests/
     └── test_app.py
 ```
 
-## Setup
-
-```powershell
-python -m venv .venv
-.venv\Scripts\Activate.ps1
-pip install -e ".[dev]"
-```
-
 ## Run
 
-### Local
+Everything runs in Docker (via WSL on Windows) — no local Python environment needed.
 
 ```powershell
-python main.py
-```
-
-### Docker
-
-```powershell
-docker compose up --build
+docker compose up --build -d
 ```
 
 Then open http://127.0.0.1:8000/schema/swagger for interactive API docs.
 
 ## Test
 
+Tests run inside a container against the PostGIS database:
+
 ```powershell
-pytest
+docker compose run --rm test
 ```
+
+## API endpoints
+
+| Method | Path | Description |
+|--------|------|-------------|
+| GET | `/health` | Liveness probe (process is up) |
+| GET | `/ready` | Readiness probe (verifies DB connection, 503 if down) |
+| GET | `/places` | List all places |
+| GET | `/places/{place_id}` | Get one place |
+| GET | `/places/nearby` | Find places within a radius (query: `longitude`, `latitude`, `radius_km`, `limit`) |
+| POST | `/places` | Create a place |
+| DELETE | `/places/{place_id}` | Delete a place |
+
+Example:
+
+```
+GET /places/nearby?longitude=10.75&latitude=59.91&radius_km=100
+```
+
+Returns places sorted by distance with a `distance_km` field.
 
 ## Database
 
 The template includes PostgreSQL 18 with PostGIS for geospatial data. The database is initialized with sample Norwegian cities on first run.
+
+### Migrations
+
+Schema changes are managed with [Alembic](https://alembic.sqlalchemy.org/). Migrations run automatically (`alembic upgrade head`) before the API and tests start in Docker Compose.
+
+```powershell
+# Create a new migration from model changes
+docker compose run --rm api alembic revision --autogenerate -m "describe change"
+
+# Apply pending migrations
+docker compose run --rm api alembic upgrade head
+
+# Roll back one revision
+docker compose run --rm api alembic downgrade -1
+```
+
+`init.sql` still bootstraps a fresh volume (extension, table, index, sample data); the initial migration `0001_initial` mirrors it so migrations are the source of truth for schema evolution.
 
 **Connection:** `postgresql+asyncpg://litestar:litestar@localhost:5432/litestar_template`
 

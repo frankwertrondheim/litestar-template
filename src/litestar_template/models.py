@@ -2,6 +2,10 @@ from geoalchemy2 import Geometry
 from sqlalchemy import Integer, String, Text
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
+from .schemas import NearbyPlace, PlaceCreate, PlaceResponse
+
+__all__ = ["Base", "Place", "NearbyPlace", "PlaceCreate", "PlaceResponse"]
+
 
 class Base(DeclarativeBase):
     pass
@@ -16,4 +20,6 @@ class Place(Base):
     name: Mapped[str] = mapped_column(String(200), nullable=False)
     description: Mapped[str] = mapped_column(Text, default="", nullable=False)
     # Geometry column: point in WGS84 (SRID 4326)
-    location: Mapped[str] = mapped_column(Geometry(geometry_type="POINT", srid=4326), nullable=False)
+    location: Mapped[str] = mapped_column(
+        Geometry(geometry_type="POINT", srid=4326), nullable=False
+    )
