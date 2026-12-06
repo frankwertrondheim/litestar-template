@@ -45,6 +45,8 @@ services:
     environment:
       - LITESTAR_ENV=development
       - DATABASE_URL=postgresql+asyncpg://litestar:litestar@db:5432/litestar_template
+      # No throttling during local development/testing (set e.g. 120/minute for prod).
+      - RATE_LIMIT=0
     # Apply migrations, then start the dev server with reload.
     # user: root because the bind-mounted logs dir is host-owned; the image
     # itself runs as a non-root user by default.

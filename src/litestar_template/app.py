@@ -8,7 +8,6 @@ from litestar.config.cors import CORSConfig
 from litestar.middleware import DefineMiddleware
 from litestar.middleware.rate_limit import RateLimitConfig, RateLimitMiddleware
 from litestar.openapi import OpenAPIConfig
-from litestar.openapi.plugins import RedocRenderPlugin, SwaggerRenderPlugin
 from litestar.openapi.spec import Tag
 
 from litestar_template.build_info import build_info, build_time_iso
@@ -20,6 +19,7 @@ REDOC_JS_URL = "https://cdn.jsdelivr.net/npm/redoc@2/bundles/redoc.standalone.js
 from litestar_template.controllers.health import health_check, ready_check
 from litestar_template.controllers.ogc import OGCController
 from litestar_template.controllers.places import PlaceController
+from litestar_template.docs_plugins import MapRedocRenderPlugin, MapSwaggerRenderPlugin
 from litestar_template.map_view import map_view
 from litestar_template.db import dispose_engine
 
@@ -98,8 +98,8 @@ def create_app(dependencies: dict[str, Any] | None = None) -> Litestar:
                 f"`{build_info()['build_sha']}`"
             ),
             render_plugins=[
-                SwaggerRenderPlugin(),
-                RedocRenderPlugin(js_url=REDOC_JS_URL),
+                MapSwaggerRenderPlugin(),
+                MapRedocRenderPlugin(js_url=REDOC_JS_URL),
             ],
             tags=[
                 Tag(name="health", description="Liveness and readiness probes"),
