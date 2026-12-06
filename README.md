@@ -16,12 +16,14 @@ A starter template for the [Litestar](https://litestar.dev/) ASGI framework.
 │       ├── app.py                   # Application factory
 │       ├── db.py                    # Database engine and session management
 │       ├── models.py                # SQLAlchemy ORM models (PostGIS)
+│       ├── schemas.py               # Request/response DTOs
 │       ├── services.py              # Database-backed service layer
+│       ├── json_formatter.py        # JSON log formatter (LOG_FORMAT=json)
 │       └── controllers/
 │           ├── health.py            # GET /health (liveness), GET /ready (DB check)
-│           ├── places.py            # /places CRUD controller (geospatial)
-│           └── models.py            # Dataclass models
+│           └── places.py            # /places CRUD controller (geospatial)
 └── tests/
+    ├── conftest.py                  # Isolated session fixture (transaction rollback)
     └── test_app.py
 ```
 
@@ -88,8 +90,26 @@ docker compose run --rm api alembic downgrade -1
 
 **Sample data:** Five Norwegian cities (Oslo, Bergen, Trondheim, Stavanger, Tromsø) with coordinates.
 
+## Configuration
+
+Environment variables:
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `DATABASE_URL` | `postgresql+asyncpg://litestar:litestar@localhost:5432/litestar_template` | Database connection |
+| `LITESTAR_ENV` | `development` | Set to `production` to disable debug mode |
+| `RATE_LIMIT` | `120/minute` | Rate limit as `<count>/<duration>`; set to `0` to disable |
+| `LOG_FORMAT` | `default` | Set to `json` for one JSON object per log line |
+
+Rate-limited requests get `RateLimit-*` response headers; exceeding the limit returns `429`.
+
+## Development tooling
+
+- **CI** (`.github/workflows/ci.yml`): runs ruff and the test suite against a PostGIS service container on every push/PR.
+- **Pre-commit** (`.pre-commit-config.yaml`): ruff lint + format. Install once with `pip install pre-commit && pre-commit install`.
+
 ## Extend
 
 - Add controllers under `src/litestar_template/controllers/` and register them in `create_app()`.
-- Add database models in `models.py` and services in `services.py`.
+- Add database models in `models.py`, DTOs in `schemas.py`, and services in `services.py`.
 - Use PostGIS spatial queries for geospatial operations (distance, bounding box, etc.).

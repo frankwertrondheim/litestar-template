@@ -2,6 +2,7 @@
 
 Matches init.sql so a fresh database can be bootstrapped either way.
 """
+
 from collections.abc import Sequence
 
 import geoalchemy2

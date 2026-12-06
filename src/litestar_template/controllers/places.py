@@ -12,6 +12,7 @@ from litestar_template.services import PlaceService
 
 class PlaceController(Controller):
     path = "/places"
+    tags = ["places"]
     dependencies = {"session": Provide(get_session)}
 
     @get()
@@ -28,9 +29,7 @@ class PlaceController(Controller):
         longitude: Annotated[
             float, QueryParameter(ge=-180, le=180, description="Center longitude")
         ],
-        latitude: Annotated[
-            float, QueryParameter(ge=-90, le=90, description="Center latitude")
-        ],
+        latitude: Annotated[float, QueryParameter(ge=-90, le=90, description="Center latitude")],
         radius_km: Annotated[
             float, QueryParameter(gt=0, le=5000, description="Search radius in km")
         ] = 50.0,

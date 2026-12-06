@@ -9,10 +9,17 @@ COPY pyproject.toml README.md ./
 COPY src ./src
 
 RUN python -m venv /opt/venv \
-    && /opt/venv/bin/pip install --no-cache-dir .
+    && /opt/venv/bin/pip install --no-cache-dir ".[dev]"
 
 ########## Runtime stage ##########
 FROM python:3.13-slim AS runtime
+
+# Build metadata surfaced in the OpenAPI docs (Swagger/ReDoc).
+# BUILD_TIME is a Unix timestamp; BUILD_SHA is the git commit, if available.
+ARG BUILD_TIME
+ARG BUILD_SHA=unknown
+ENV BUILD_TIME=${BUILD_TIME} \
+    BUILD_SHA=${BUILD_SHA}
 
 # curl is used by the container HEALTHCHECK
 RUN apt-get update \
@@ -25,9 +32,13 @@ RUN groupadd --system app && useradd --system --gid app --home-dir /app app
 WORKDIR /app
 
 COPY --from=build /opt/venv /opt/venv
-ENV PATH="/opt/venv/bin:$PATH"
+ENV PATH="/opt/venv/bin:$PATH" \
+    # Prefer the bind-mounted source tree over the copy baked into the venv
+    # (docker-compose mounts ./src at /app/src for live reload).
+    PYTHONPATH="/app/src"
 
 COPY src ./src
+COPY tests ./tests
 COPY logging.ini alembic.ini ./
 COPY migrations ./migrations
 

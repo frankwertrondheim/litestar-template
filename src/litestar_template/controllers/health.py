@@ -5,13 +5,13 @@ from sqlalchemy import text
 from litestar_template.db import get_session_factory
 
 
-@get("/health")
+@get("/health", tags=["health"])
 async def health_check() -> dict[str, str]:
     """Liveness probe: the process is up, no external dependencies checked."""
     return {"status": "ok"}
 
 
-@get("/ready")
+@get("/ready", tags=["health"])
 async def ready_check() -> dict[str, str]:
     """Readiness probe: verifies the database connection with a trivial query."""
     try:

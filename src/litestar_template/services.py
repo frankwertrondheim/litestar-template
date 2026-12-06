@@ -62,9 +62,12 @@ class PlaceService:
         self, longitude: float, latitude: float, radius_km: float, limit: int
     ) -> "list[NearbyPlace]":
         # ST_DistanceSphere returns meters; convert to kilometers
-        distance = func.ST_DistanceSphere(
-            Place.location, func.ST_SetSRID(func.ST_MakePoint(longitude, latitude), 4326)
-        ) / 1000.0
+        distance = (
+            func.ST_DistanceSphere(
+                Place.location, func.ST_SetSRID(func.ST_MakePoint(longitude, latitude), 4326)
+            )
+            / 1000.0
+        )
         result = await self._session.execute(
             select(Place, func.ST_X(Place.location), func.ST_Y(Place.location), distance)
             .where(distance <= radius_km)

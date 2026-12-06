@@ -28,7 +28,11 @@ services:
       retries: 5
 
   api:
-    build: .
+    build:
+      context: .
+      args:
+        BUILD_TIME: ${BUILD_TIME:-}
+        BUILD_SHA: ${BUILD_SHA:-unknown}
     ports:
       - "8000:8000"
     volumes:
@@ -37,7 +41,7 @@ services:
       - ./logging.ini:/app/logging.ini
       - ./migrations:/app/migrations
       - ./alembic.ini:/app/alembic.ini
-      - ./logs/api:/app/logs
+      - ./logs/api:/app/logs/api
     environment:
       - LITESTAR_ENV=development
       - DATABASE_URL=postgresql+asyncpg://litestar:litestar@db:5432/litestar_template
@@ -51,7 +55,11 @@ services:
         condition: service_healthy
 
   test:
-    build: .
+    build:
+      context: .
+      args:
+        BUILD_TIME: ${BUILD_TIME:-}
+        BUILD_SHA: ${BUILD_SHA:-unknown}
     volumes:
       - ./src:/app/src
       - ./tests:/app/tests
@@ -59,7 +67,7 @@ services:
       - ./alembic.ini:/app/alembic.ini
     environment:
       - DATABASE_URL=postgresql+asyncpg://litestar:litestar@db:5432/litestar_template
-    command: sh -c "alembic upgrade head && python -m pytest tests/ -v"
+    command: sh -c "alembic upgrade head && python -m pytest tests/ -v -p no:cacheprovider"
     depends_on:
       db:
         condition: service_healthy
